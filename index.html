@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>রিয়েল-টাইম ডেলিভারি ট্র্যাকিং (Supabase)</title>
+    <title>রিয়েল-টাইม ডেলিভারি ট্র্যাকিং (Supabase)</title>
     
     <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
     
@@ -42,7 +42,7 @@
             margin-top: 20px;
             border-radius: 12px;
             box-shadow: 0 4px 15px rgba(0,0,0,0.1);
-            display: none; /* শুরুতে ম্যাপ লুকানো থাকবে */
+            display: none; /* শুরুতে ম্যাপ হাইড থাকবে */
         }
         #status {
             font-weight: bold;
@@ -54,7 +54,7 @@
 <body>
 
 <div class="container">
-    <h1>রিয়েল-টাইম ডেলিভারি সিস্টেম</h1>
+    <h1>রিয়েল-টাইม ডেলিভারি সিস্টেম</h1>
     <p>নিচের যেকোনো একটি মোড সিলেক্ট করুন:</p>
     
     <div class="btn-group">
@@ -70,20 +70,21 @@
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 
 <script>
-    // 🛑 আপনার Supabase URL এবং Anon Key এখানে বসান
+    // 🛑 আপনার Supabase এর সঠিক ক্রেডেনশিয়ালস
     const SUPABASE_URL = "https://evnyphegckxzsiyaghqe.supabase.co";
     const SUPABASE_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImV2bnlwaGVnY2t4enNpeWFnaHFlIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODA3NTc2NzcsImV4cCI6MjA5NjMzMzY3N30.yNz6KeVh4gesSghv1psceN8h0Wlg541hdVDI8lYdCJQ";
     
+    // ডুপ্লিকেট এরর এড়াতে ভেরিয়েবলের নাম 'Supabase' (বড় হাতের S) রাখা হয়েছে
     const Supabase = supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
 
     let map, markers = {};
     let watchId = null;
-    // প্রতিবার পেজ লোড হলে ড্রাইভারের জন্য একটি ইউনিক র‍্যান্ডম আইডি তৈরি হবে
+    
+    // প্রতিবার ব্রাউজার ট্যাব ওপেন বা রিফ্রেশ হলে একটি ইউনিক আইডি তৈরি হবে
     const driverId = "driver_" + Math.random().toString(36).substr(2, 9); 
 
     // ------------------ ১. ডেলিভারি ম্যান মোড ------------------
     function startDriverMode() {
-        // অ্যাডমিন মোড বা আগের ট্র্যাকিং সচল থাকলে তা বন্ধ করি
         if(watchId) navigator.geolocation.clearWatch(watchId);
         document.getElementById('map').style.display = 'none';
         
@@ -93,15 +94,14 @@
         document.getElementById('status').innerText = "লোকেশন পারমিশন চাওয়া হচ্ছে এবং ট্র্যাকিং চালু হচ্ছে...";
 
         if (navigator.geolocation) {
-            // watchPosition এর মাধ্যমে ফোন নড়াচড়া করলে অটোমেটিক নতুন লোকেশন পাওয়া যাবে
             watchId = navigator.geolocation.watchPosition(async (position) => {
                 const lat = position.coords.latitude;
                 const lng = position.coords.longitude;
 
                 document.getElementById('status').innerHTML = `আপনার লাইভ লোকেশন সুপাবেসে সেভ হচ্ছে... <br> Lat: ${lat.toFixed(4)}, Lng: ${lng.toFixed(4)}`;
 
-                // সুপাবেস ডাটাবেসে ডেটা পাঠানো (Upsert মানে থাকলে আপডেট করবে, না থাকলে নতুন ঢুকাবে)
-                const { error } = await supabase
+                // ✅ এখানে 'Supabase' ব্যবহার করা হয়েছে
+                const { error } = await Supabase
                     .from('delivery_drivers')
                     .upsert({ 
                         id: driverId, 
@@ -115,7 +115,7 @@
             }, (error) => {
                 document.getElementById('status').innerText = "লোকেশন পারমিশন দিতে হবে অথবা জিপিএস অন করুন।";
             }, {
-                enableHighAccuracy: true, // নিখুঁত লোকেশন পাওয়ার জন্য
+                enableHighAccuracy: true,
                 maximumAge: 0
             });
         } else {
@@ -129,23 +129,24 @@
         document.getElementById('status').innerText = "অ্যাডমিন মোড সক্রিয়: ডেলিভারি ম্যানদের লাইভ দেখা যাচ্ছে...";
         document.getElementById('map').style.display = 'block';
 
-        // ম্যাপ যদি আগে তৈরি না হয়ে থাকে তবে নতুন করে তৈরি করা
         if (!map) {
-            map = L.map('map').setView([23.8103, 90.4125], 10); // ডিফল্ট ঢাকা সেন্টার
+            map = L.map('map').setView([23.8103, 90.4125], 10);
             L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
-                attribution: '© OpenStreetMap'
+                attribution: '© OpenStreetMap contributors'
             }).addTo(map);
         }
 
-        // প্রথমে ডাটাবেসে থাকা সব ড্রাইভারদের ম্যাপে নিয়ে আসা
-        const { data: initialDrivers } = await supabase.from('delivery_drivers').select('*');
+        // ✅ এখানেও 'Supabase' ব্যবহার করা হয়েছে
+        const { data: initialDrivers, error: fetchError } = await Supabase.from('delivery_drivers').select('*');
+        if (fetchError) console.error("Fetch Error:", fetchError);
+        
         if (initialDrivers) {
             initialDrivers.forEach(driver => updateMapMarker(driver));
         }
 
-        // 🌟 আসল জাদু: সুপাবেস রিয়েল-টাইম লিসেনার (Realtime Subscription)
-        // ডাটাবেসে কোনো পরিবর্তন (INSERT বা UPDATE) হলেই এই কোডটি নিজে নিজে রান করবে
-        supabase
+        // 🌟 সুপাবেস রিয়েল-টাইম লিসেনার (Realtime Subscription)
+        // ✅ এখানেও 'Supabase' ব্যবহার করা হয়েছে
+        Supabase
             .channel('schema-db-changes')
             .on('postgres_changes', { event: '*', schema: 'public', table: 'delivery_drivers' }, (payload) => {
                 const updatedDriver = payload.new;
@@ -156,18 +157,18 @@
 
     // ম্যাপে মার্কার বা পিন আপডেট করার ফাংশন
     function updateMapMarker(driver) {
-        if (!driver || !driver.id) return;
+        if (!driver || !driver.id || !driver.latitude || !driver.longitude) return;
 
-        // যদি এই ড্রাইভারের মার্কার ম্যাপে আগে থেকেই থাকে, তবে তার পজিশন পরিবর্তন করো
         if (markers[driver.id]) {
-            markers[driver.id].setLngLat([driver.latitude, driver.longitude]);
+            // মার্কার আগে থেকে থাকলে পজিশন পরিবর্তন হবে
+            markers[driver.id].setLatLng([driver.latitude, driver.longitude]);
         } else {
-            // নতুন ড্রাইভার হলে ম্যাপে একটি নতুন মার্কার তৈরি করো
+            // নতুন ড্রাইভার হলে নতুন মার্কার তৈরি হবে
             markers[driver.id] = L.marker([driver.latitude, driver.longitude]).addTo(map)
-                .bindPopup(`<b>${driver.name}</b><br>ডেলিভারি ম্যান আইডি: ${driver.id}`);
+                .bindPopup(`<b>${driver.name}</b><br>আইডি: ${driver.id}`);
         }
         
-        // ম্যাপের ফোকাস বর্তমান ড্রাইভারের ওপর নিয়ে যাওয়া
+        // সর্বশেষ আপডেট হওয়া ড্রাইভারের দিকে ম্যাপ ফোকাস করা
         map.setView([driver.latitude, driver.longitude], 14);
     }
 </script>
