@@ -1,0 +1,176 @@
+<!DOCTYPE html>
+<html lang="bn">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>রিয়েল-টাইম ডেলিভারি ট্র্যাকিং (Supabase)</title>
+    
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    
+    <style>
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            text-align: center;
+            margin: 0;
+            padding: 20px;
+            background-color: #f5f6fa;
+        }
+        .container {
+            max-width: 800px;
+            margin: 0 auto;
+        }
+        .btn-group {
+            margin: 20px 0;
+        }
+        button {
+            padding: 12px 24px;
+            font-size: 16px;
+            font-weight: bold;
+            margin: 0 10px;
+            border: none;
+            border-radius: 6px;
+            cursor: pointer;
+            transition: 0.3s;
+        }
+        .btn-driver { background-color: #e67e22; color: white; }
+        .btn-admin { background-color: #2ecc71; color: white; }
+        button:hover { opacity: 0.9; transform: translateY(-2px); }
+        
+        #map {
+            width: 100%;
+            height: 500px;
+            margin-top: 20px;
+            border-radius: 12px;
+            box-shadow: 0 4px 15px rgba(0,0,0,0.1);
+            display: none; /* শুরুতে ম্যাপ লুকানো থাকবে */
+        }
+        #status {
+            font-weight: bold;
+            color: #34495e;
+            margin: 15px;
+        }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <h1>রিয়েল-টাইম ডেলিভারি সিস্টেম</h1>
+    <p>নিচের যেকোনো একটি মোড সিলেক্ট করুন:</p>
+    
+    <div class="btn-group">
+        <button class="btn-driver" onclick="startDriverMode()">Join as Delivery Man</button>
+        <button class="btn-admin" onclick="startAdminMode()">Join as Admin</button>
+    </div>
+
+    <div id="status"></div>
+    <div id="map"></div>
+</div>
+
+<script src="https://unpkg.com/@supabase/supabase-js@2"></script>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+
+<script>
+    // 🛑 আপনার Supabase URL এবং Anon Key এখানে বসান
+    const SUPABASE_URL = "https://evnyphegckxzsiyaghqe.supabase.co";
+    const SUPABASE_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImV2bnlwaGVnY2t4enNpeWFnaHFlIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODA3NTc2NzcsImV4cCI6MjA5NjMzMzY3N30.yNz6KeVh4gesSghv1psceN8h0Wlg541hdVDI8lYdCJQ";
+    
+    const supabase = supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+
+    let map, markers = {};
+    let watchId = null;
+    // প্রতিবার পেজ লোড হলে ড্রাইভারের জন্য একটি ইউনিক র‍্যান্ডম আইডি তৈরি হবে
+    const driverId = "driver_" + Math.random().toString(36).substr(2, 9); 
+
+    // ------------------ ১. ডেলিভারি ম্যান মোড ------------------
+    function startDriverMode() {
+        // অ্যাডমিন মোড বা আগের ট্র্যাকিং সচল থাকলে তা বন্ধ করি
+        if(watchId) navigator.geolocation.clearWatch(watchId);
+        document.getElementById('map').style.display = 'none';
+        
+        const driverName = prompt("আপনার নাম লিখুন:", "Delivery Man 1");
+        if (!driverName) return;
+
+        document.getElementById('status').innerText = "লোকেশন পারমিশন চাওয়া হচ্ছে এবং ট্র্যাকিং চালু হচ্ছে...";
+
+        if (navigator.geolocation) {
+            // watchPosition এর মাধ্যমে ফোন নড়াচড়া করলে অটোমেটিক নতুন লোকেশন পাওয়া যাবে
+            watchId = navigator.geolocation.watchPosition(async (position) => {
+                const lat = position.coords.latitude;
+                const lng = position.coords.longitude;
+
+                document.getElementById('status').innerHTML = `আপনার লাইভ লোকেশন সুপাবেসে সেভ হচ্ছে... <br> Lat: ${lat.toFixed(4)}, Lng: ${lng.toFixed(4)}`;
+
+                // সুপাবেস ডাটাবেসে ডেটা পাঠানো (Upsert মানে থাকলে আপডেট করবে, না থাকলে নতুন ঢুকাবে)
+                const { error } = await supabase
+                    .from('delivery_drivers')
+                    .upsert({ 
+                        id: driverId, 
+                        name: driverName, 
+                        latitude: lat, 
+                        longitude: lng,
+                        updated_at: new Date()
+                    });
+
+                if (error) console.error("Supabase Error:", error);
+            }, (error) => {
+                document.getElementById('status').innerText = "লোকেশন পারমিশন দিতে হবে অথবা জিপিএস অন করুন।";
+            }, {
+                enableHighAccuracy: true, // নিখুঁত লোকেশন পাওয়ার জন্য
+                maximumAge: 0
+            });
+        } else {
+            document.getElementById('status').innerText = "আপনার ব্রাউজারটি লোকেশন ট্র্যাকিং সাপোর্ট করে না।";
+        }
+    }
+
+    // ------------------ ২. অ্যাডমিন প্যানেল মোড ------------------
+    async function startAdminMode() {
+        if(watchId) { navigator.geolocation.clearWatch(watchId); }
+        document.getElementById('status').innerText = "অ্যাডমিন মোড সক্রিয়: ডেলিভারি ম্যানদের লাইভ দেখা যাচ্ছে...";
+        document.getElementById('map').style.display = 'block';
+
+        // ম্যাপ যদি আগে তৈরি না হয়ে থাকে তবে নতুন করে তৈরি করা
+        if (!map) {
+            map = L.map('map').setView([23.8103, 90.4125], 10); // ডিফল্ট ঢাকা সেন্টার
+            L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+                attribution: '© OpenStreetMap'
+            }).addTo(map);
+        }
+
+        // প্রথমে ডাটাবেসে থাকা সব ড্রাইভারদের ম্যাপে নিয়ে আসা
+        const { data: initialDrivers } = await supabase.from('delivery_drivers').select('*');
+        if (initialDrivers) {
+            initialDrivers.forEach(driver => updateMapMarker(driver));
+        }
+
+        // 🌟 আসল জাদু: সুপাবেস রিয়েল-টাইম লিসেনার (Realtime Subscription)
+        // ডাটাবেসে কোনো পরিবর্তন (INSERT বা UPDATE) হলেই এই কোডটি নিজে নিজে রান করবে
+        supabase
+            .channel('schema-db-changes')
+            .on('postgres_changes', { event: '*', schema: 'public', table: 'delivery_drivers' }, (payload) => {
+                const updatedDriver = payload.new;
+                updateMapMarker(updatedDriver);
+            })
+            .subscribe();
+    }
+
+    // ম্যাপে মার্কার বা পিন আপডেট করার ফাংশন
+    function updateMapMarker(driver) {
+        if (!driver || !driver.id) return;
+
+        // যদি এই ড্রাইভারের মার্কার ম্যাপে আগে থেকেই থাকে, তবে তার পজিশন পরিবর্তন করো
+        if (markers[driver.id]) {
+            markers[driver.id].setLngLat([driver.latitude, driver.longitude]);
+        } else {
+            // নতুন ড্রাইভার হলে ম্যাপে একটি নতুন মার্কার তৈরি করো
+            markers[driver.id] = L.marker([driver.latitude, driver.longitude]).addTo(map)
+                .bindPopup(`<b>${driver.name}</b><br>ডেলিভারি ম্যান আইডি: ${driver.id}`);
+        }
+        
+        // ম্যাপের ফোকাস বর্তমান ড্রাইভারের ওপর নিয়ে যাওয়া
+        map.setView([driver.latitude, driver.longitude], 14);
+    }
+</script>
+
+</body>
+</html>
